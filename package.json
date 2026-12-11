@@ -38,11 +38,15 @@
     "prop-types": "^15.8.1"
   },
   "peerDependencies": {
+    "@types/react": "^19.0.0 || ^18.0.0 || ^17.0.0 || ^16.7.0",
     "react": "^19.0.0 || ^18.0.0 || ^17.0.1 || ^16.7.0",
     "react-dom": "^19.0.0 || ^18.0.0 || ^17.0.1 || ^16.7.0",
     "tinymce": "^8.0.0 || ^7.0.0 || ^6.0.0 || ^5.5.1"
   },
   "peerDependenciesMeta": {
+    "@types/react": {
+      "optional": true
+    },
     "tinymce": {
       "optional": true
     }

@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Changed
+
+- Added `@types/react` as an optional peer dependency so the published typings resolve under strict package managers such as pnpm with `enableGlobalVirtualStore`. #TINYINT-3464
+
 ## 6.3.1 - 2026-10-12
 
 ### Changed
