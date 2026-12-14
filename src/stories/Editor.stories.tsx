@@ -165,6 +165,43 @@ export const ToggleReadonlyProp: StoryObj<Editor> = {
   }
 };
 
+// SPIKE (TINYINT-3465): reproduces https://github.com/tinymce/tinymce-react/issues/403.
+// Reordering keeps the same keys, so React moves the existing DOM nodes instead of
+// unmounting/remounting them - this is the move that makes the iframes reload.
+// Type something in each editor, then click "Reverse order": the content should survive
+// the reorder (recovered by Editor.tsx's iframe-reload watcher) instead of going blank.
+export const ReorderableList: StoryObj<Editor> = {
+  name: 'Reorderable list (iframe reload recovery spike)',
+  render: () => {
+    const [ items, setItems ] = React.useState([
+      { id: 'a', initialValue: '<p>Editor A</p>' },
+      { id: 'b', initialValue: '<p>Editor B</p>' },
+      { id: 'c', initialValue: '<p>Editor C</p>' },
+    ]);
+
+    const reverseOrder = () => setItems((prev) => [ ...prev ].reverse());
+
+    return (
+      <div>
+        <p>
+          Type something distinctive into each editor below, then click &quot;Reverse order&quot;.
+          Watch the content survive the reorder instead of going blank.
+        </p>
+        <button onClick={reverseOrder}>Reverse order</button>
+        {items.map((item) => (
+          <div key={item.id} style={{ border: '1px solid #ccc', margin: '10px 0', padding: '10px' }}>
+            <p>Editor {item.id}</p>
+            <Editor
+              apiKey={apiKey}
+              initialValue={item.initialValue}
+            />
+          </div>
+        ))}
+      </div>
+    );
+  }
+};
+
 export const CloudChannelSetTo5Dev: StoryObj<Editor> = {
   name: 'Cloud Channel Set To "6-dev"',
   render: () => (

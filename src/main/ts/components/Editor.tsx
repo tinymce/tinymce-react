@@ -168,6 +168,10 @@ export class Editor extends React.Component<IAllProps> {
   private boundHandlers: Record<string, (event: EditorEvent<unknown>) => unknown>;
   private rollbackTimer: number | undefined = undefined;
   private valueCursor: Bookmark | undefined = undefined;
+  // SPIKE (TINYINT-3465): content to resume from when recovering from an iframe reload
+  // caused by the DOM being moved (e.g. a React list reorder) rather than a real unmount.
+  private pendingRecoveryContent: string | undefined = undefined;
+  private reloadWatcherIframe: HTMLIFrameElement | undefined = undefined;
 
   public constructor(props: Partial<IAllProps>) {
     super(props);
@@ -265,6 +269,10 @@ export class Editor extends React.Component<IAllProps> {
   }
 
   public componentWillUnmount(): void {
+    if (this.reloadWatcherIframe) {
+      this.reloadWatcherIframe.removeEventListener('load', this.handleIframeReload);
+      this.reloadWatcherIframe = undefined;
+    }
     const editor = this.editor;
     if (editor) {
       editor.off(changeEvents, this.handleEditorChange);
@@ -335,7 +343,9 @@ export class Editor extends React.Component<IAllProps> {
   }
 
   private getInitialValue() {
-    if (typeof this.props.initialValue === 'string') {
+    if (typeof this.pendingRecoveryContent === 'string') {
+      return this.pendingRecoveryContent;
+    } else if (typeof this.props.initialValue === 'string') {
       return this.props.initialValue;
     } else if (typeof this.props.value === 'string') {
       return this.props.value;
@@ -433,6 +443,36 @@ export class Editor extends React.Component<IAllProps> {
     }
   };
 
+  // SPIKE (TINYINT-3465): a `load` firing on the editor's iframe after it has already
+  // initialised means the browser reloaded the iframe document - most commonly because
+  // this component's DOM was moved (e.g. a parent reordered a list) rather than unmounted.
+  // React never calls componentWillUnmount/componentDidMount for that kind of move, so without
+  // this the editor is left pointing at a detached, empty document (see tinymce/tinymce-react#403
+  // and whatwg/dom#891). Recover by rebuilding the editor against the live iframe, resuming
+  // from the last known content. This trades away undo history and a brief re-render for not
+  // leaving the user with a permanently blank editor.
+  private handleIframeReload = () => {
+    const editor = this.editor;
+    if (!editor || this.inline) {
+      return;
+    }
+
+    let recoveredContent = this.currentContent ?? '';
+    try {
+      // the pre-reload document is detached but, as long as we held a reference to it,
+      // still intact in memory - so this is usually still the real last-known content.
+      recoveredContent = editor.getContent();
+    } catch (_e) { /* fall back to the last content we observed via onEditorChange */ }
+
+    try {
+      editor.remove();
+    } catch (_e) { /* the editor's own document/iframe is already gone, nothing more to clean up */ }
+
+    this.editor = undefined;
+    this.pendingRecoveryContent = recoveredContent;
+    this.initialise();
+  };
+
   private initialise = (attempts = 0) => {
     const target = this.elementRef.current;
     if (!target) {
@@ -506,6 +546,20 @@ export class Editor extends React.Component<IAllProps> {
           editor.undoManager.clear();
           editor.undoManager.add();
           editor.setDirty(false);
+        }
+        this.pendingRecoveryContent = undefined;
+
+        // SPIKE (TINYINT-3465): watch for the iframe reloading after this point - see
+        // handleIframeReload for why. Deferred so we don't observe the `load` event
+        // that is currently finishing dispatch for this very initialisation.
+        if (!this.inline) {
+          this.view.setTimeout(() => {
+            const iframe = editor.iframeElement;
+            if (iframe) {
+              this.reloadWatcherIframe = iframe;
+              iframe.addEventListener('load', this.handleIframeReload);
+            }
+          }, 0);
         }
 
         // ensure existing init_instance_callback is called
