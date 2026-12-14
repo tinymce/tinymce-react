@@ -168,9 +168,10 @@ export class Editor extends React.Component<IAllProps> {
   private boundHandlers: Record<string, (event: EditorEvent<unknown>) => unknown>;
   private rollbackTimer: number | undefined = undefined;
   private valueCursor: Bookmark | undefined = undefined;
-  // SPIKE (TINYINT-3465): content to resume from when recovering from an iframe reload
-  // caused by the DOM being moved (e.g. a React list reorder) rather than a real unmount.
+  // SPIKE (TINYINT-3465): content/selection to resume from when recovering from an iframe
+  // reload caused by the DOM being moved (e.g. a React list reorder) rather than a real unmount.
   private pendingRecoveryContent: string | undefined = undefined;
+  private pendingRecoveryBookmark: Bookmark | undefined = undefined;
   private reloadWatcherIframe: HTMLIFrameElement | undefined = undefined;
 
   public constructor(props: Partial<IAllProps>) {
@@ -280,6 +281,7 @@ export class Editor extends React.Component<IAllProps> {
       editor.off('keypress', this.handleEditorChangeSpecial);
       editor.off('keydown', this.handleBeforeInputSpecial);
       editor.off('NewBlock', this.handleEditorChange);
+      editor.off('SelectionChange', this.handleSelectionChange);
       Object.keys(this.boundHandlers).forEach((eventName) => {
         editor.off(eventName, this.boundHandlers[eventName]);
       });
@@ -443,14 +445,24 @@ export class Editor extends React.Component<IAllProps> {
     }
   };
 
-  // SPIKE (TINYINT-3465): a `load` firing on the editor's iframe after it has already
-  // initialised means the browser reloaded the iframe document - most commonly because
-  // this component's DOM was moved (e.g. a parent reordered a list) rather than unmounted.
-  // React never calls componentWillUnmount/componentDidMount for that kind of move, so without
-  // this the editor is left pointing at a detached, empty document (see tinymce/tinymce-react#403
-  // and whatwg/dom#891). Recover by rebuilding the editor against the live iframe, resuming
-  // from the last known content. This trades away undo history and a brief re-render for not
-  // leaving the user with a permanently blank editor.
+  private handleSelectionChange = () => {
+    const editor = this.editor;
+    if (!editor) {
+      return;
+    }
+    try {
+      this.pendingRecoveryBookmark = editor.selection.getBookmark(3);
+    } catch (_e) { /* no selection yet (e.g. editor not focused) - nothing to track */ }
+  };
+
+  // a `load` firing on the editor's iframe after it has already initialised means the browser
+  // reloaded the iframe document - most commonly because this component's DOM was moved (e.g. a
+  // parent reordered a list) rather than unmounted. React never calls
+  // componentWillUnmount/componentDidMount for that kind of move, so without this the editor is
+  // left pointing at a detached, empty document (see tinymce/tinymce-react#403 and
+  // whatwg/dom#891). Recover by rebuilding the editor against the live iframe, resuming from the
+  // last known content and selection. This trades away undo history and a brief re-render for
+  // not leaving the user with a permanently blank editor.
   private handleIframeReload = () => {
     const editor = this.editor;
     if (!editor || this.inline) {
@@ -511,6 +523,15 @@ export class Editor extends React.Component<IAllProps> {
         this.editor = editor;
         this.bindHandlers({});
 
+        // SPIKE (TINYINT-3465): continuously track the last known selection so a reload (see
+        // handleIframeReload) has something to restore. We can't capture this reactively once a
+        // reload is detected - by then the Selection tied to the old iframe's window has already
+        // been reset to a generic start-of-body position (the iframe's `unload` doesn't fire for
+        // this kind of DOM-move-triggered reload either, so there's no late hook to catch it on).
+        if (!this.inline) {
+          editor.on('SelectionChange', this.handleSelectionChange);
+        }
+
         // When running in inline mode the editor gets the initial value
         // from the innerHTML of the element it is initialized on.
         // However we don't want to take on the responsibility of sanitizing
@@ -548,6 +569,15 @@ export class Editor extends React.Component<IAllProps> {
           editor.setDirty(false);
         }
         this.pendingRecoveryContent = undefined;
+
+        if (this.pendingRecoveryBookmark) {
+          const bookmark = this.pendingRecoveryBookmark;
+          this.pendingRecoveryBookmark = undefined;
+          try {
+            // best effort - the recovered content may not map back to the exact same position
+            editor.selection.moveToBookmark(bookmark);
+          } catch (_e) { /* ignore */ }
+        }
 
         // SPIKE (TINYINT-3465): watch for the iframe reloading after this point - see
         // handleIframeReload for why. Deferred so we don't observe the `load` event
