@@ -192,10 +192,14 @@ export class Editor extends React.Component<IAllProps> {
         this.currentContent = this.currentContent ?? this.editor.getContent();
         if (typeof this.props.initialValue === 'string' && this.props.initialValue !== prevProps.initialValue) {
           // same as resetContent in TinyMCE 5
-          this.editor.setContent(this.props.initialValue);
+          // no_events avoids reporting TinyMCE's own normalization of this content as a user edit
+          this.editor.setContent(this.props.initialValue, { no_events: true });
           this.editor.undoManager.clear();
           this.editor.undoManager.add();
           this.editor.setDirty(false);
+          // rebase on the actual (normalized) content, not the raw prop, so the next
+          // genuine edit is compared against what TinyMCE really holds
+          this.currentContent = this.editor.getContent();
         } else if (typeof this.props.value === 'string' && this.props.value !== this.currentContent) {
           const localEditor = this.editor;
           localEditor.undoManager.transact(() => {
@@ -500,12 +504,15 @@ export class Editor extends React.Component<IAllProps> {
         const initialValue = this.getInitialValue();
         this.currentContent = this.currentContent ?? editor.getContent();
         if (this.currentContent !== initialValue) {
-          this.currentContent = initialValue;
           // same as resetContent in TinyMCE 5
-          editor.setContent(initialValue);
+          // no_events avoids reporting TinyMCE's own normalization of this content as a user edit
+          editor.setContent(initialValue, { no_events: true });
           editor.undoManager.clear();
           editor.undoManager.add();
           editor.setDirty(false);
+          // rebase on the actual (normalized) content, not the raw prop, so the next
+          // genuine edit is compared against what TinyMCE really holds
+          this.currentContent = editor.getContent();
         }
 
         // ensure existing init_instance_callback is called
