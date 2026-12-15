@@ -206,6 +206,36 @@ describe('EditorBehaviourTest', () => {
         Assertions.assertEq('onEditorChange should fire once for the real user edit', 1, callCount);
       });
 
+      it('TINYINT-3466: onEditorChange should not fire when value is controlled for the first time asynchronously', async () => {
+        let callCount = 0;
+        using ctx = await render({
+          onEditorChange: () => {
+            callCount++;
+          }
+        });
+        await Waiter.pWait(100);
+        callCount = 0; // ignore whatever happened on the initial empty mount
+
+        // bare text gets wrapped in a <p> by TinyMCE's own normalization, with no user edit.
+        // Not awaited: setting `value` for the first time takes the no_events reset path, which
+        // never fires the 'change' event that reRender's returned promise waits on.
+        ctx.reRender({
+          onEditorChange: () => {
+            callCount++;
+          },
+          value: 'Hello world'
+        }).catch(() => { /* reRender never resolves/rejects for this scenario, see comment above */ });
+        await Waiter.pWait(100);
+        Assertions.assertEq('onEditorChange should not fire from async value normalization', 0, callCount);
+
+        TinySelections.setCursor(ctx.editor, [ 0, 0 ], 0);
+        ctx.editor.insertContent('X');
+        await Waiter.pTryUntilPredicate('Editor content reflects the edit', () =>
+          ctx.editor.getContent().indexOf('X') > -1
+        );
+        Assertions.assertEq('onEditorChange should fire once for the real user edit', 1, callCount);
+      });
+
       it('TINYINT-3466: onEditorChange should not fire for TinyMCE\'s init-time markup normalization on mount (inline)', async () => {
         let callCount = 0;
         // bare text gets wrapped in a <p> by TinyMCE's own normalization at init, with no user edit
@@ -249,6 +279,38 @@ describe('EditorBehaviourTest', () => {
         });
         await Waiter.pWait(100);
         Assertions.assertEq('onEditorChange should not fire from async initialValue normalization', 0, callCount);
+
+        TinySelections.setCursor(ctx.editor, [ 0, 0 ], 0);
+        ctx.editor.insertContent('X');
+        await Waiter.pTryUntilPredicate('Editor content reflects the edit', () =>
+          ctx.editor.getContent().indexOf('X') > -1
+        );
+        Assertions.assertEq('onEditorChange should fire once for the real user edit', 1, callCount);
+      });
+
+      it('TINYINT-3466: onEditorChange should not fire when value is controlled for the first time asynchronously (inline)', async () => {
+        let callCount = 0;
+        using ctx = await render({
+          inline: true,
+          onEditorChange: () => {
+            callCount++;
+          }
+        });
+        await Waiter.pWait(100);
+        callCount = 0; // ignore whatever happened on the initial empty mount
+
+        // bare text gets wrapped in a <p> by TinyMCE's own normalization, with no user edit.
+        // Not awaited: setting `value` for the first time takes the no_events reset path, which
+        // never fires the 'change' event that reRender's returned promise waits on.
+        ctx.reRender({
+          inline: true,
+          onEditorChange: () => {
+            callCount++;
+          },
+          value: 'Hello world'
+        }).catch(() => { /* reRender never resolves/rejects for this scenario, see comment above */ });
+        await Waiter.pWait(100);
+        Assertions.assertEq('onEditorChange should not fire from async value normalization', 0, callCount);
 
         TinySelections.setCursor(ctx.editor, [ 0, 0 ], 0);
         ctx.editor.insertContent('X');
