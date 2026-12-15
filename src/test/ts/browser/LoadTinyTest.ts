@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
 import { Assertions } from '@ephox/agar';
 import { beforeEach, describe, it } from '@ephox/bedrock-client';
-import { Arr, Global, Strings } from '@ephox/katamari';
+import { Arr, Fun, Global, Strings } from '@ephox/katamari';
 import { Attribute, Remove, SelectorFilter, SugarElement } from '@ephox/sugar';
 import { ScriptLoader } from 'src/main/ts/ScriptLoader2';
 
@@ -12,7 +12,21 @@ const assertTinymceVersion = (version: Version) => {
   Assertions.assertEq(`Loaded version of TinyMCE should be ${version}`, version, Global.tinymce.majorVersion);
 };
 
-export const deleteTinymce = (): void => {
+// The TinyMCE 8 licensekeymanager plugin eagerly loads `licensekeymanager/js/commerciallicensekeymanager.min.js`, which
+// references the global `tinymce` when it executes. Removing the script element doesn't stop it from running, so wait for
+// any still in flight before deleting the global. TinyMCE's ScriptLoader removes the element once it loads or fails.
+const waitForLicenseKeyManagerScripts = (): Promise<void> =>
+  Promise.all(
+    Array.from(document.querySelectorAll<HTMLScriptElement>('script[src*="licensekeymanager/js/"]'), (script) =>
+      new Promise<void>((resolve) => {
+        script.addEventListener('load', () => resolve(), { once: true });
+        script.addEventListener('error', () => resolve(), { once: true });
+      })
+    )
+  ).then(Fun.noop);
+
+export const deleteTinymce = async (): Promise<void> => {
+  await waitForLicenseKeyManagerScripts();
   ScriptLoader.reinitialize();
 
   delete Global.tinymce;
@@ -29,8 +43,8 @@ export const deleteTinymce = (): void => {
 };
 
 describe('LoadTinyTest', () => {
-  beforeEach(() => {
-    deleteTinymce();
+  beforeEach(async () => {
+    await deleteTinymce();
   });
 
   VERSIONS.forEach((version) => {
