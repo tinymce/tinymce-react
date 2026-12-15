@@ -26,6 +26,20 @@ const getRoot = () => Optional.from(document.getElementById('root')).getOrThunk(
   document.body.appendChild(root);
   return root;
 });
+// The TinyMCE 8 licensekeymanager plugin eagerly loads `licensekeymanager/js/commerciallicensekeymanager.min.js`, which
+// references the global `tinymce` when it executes. Validating a 'gpl' key doesn't wait for that script, so a test can
+// finish and remove the global before it runs. TinyMCE's ScriptLoader removes the script element once it loads or fails,
+// so wait for any that are still in the DOM.
+const waitForLicenseKeyManagerScripts = (): Promise<void> =>
+  Promise.all(
+    Array.from(document.querySelectorAll<HTMLScriptElement>('script[src*="licensekeymanager/js/"]'), (script) =>
+      new Promise<void>((resolve) => {
+        script.addEventListener('load', () => resolve(), { once: true });
+        script.addEventListener('error', () => resolve(), { once: true });
+      })
+    )
+  ).then(Fun.noop);
+
 export interface ReactEditorContext extends Context, Disposable {
   reRender(props: IAllProps): Promise<void>;
   remove(): void;
@@ -54,7 +68,7 @@ export const render = async (props: Partial<IAllProps> = {}, container: HTMLElem
                 // This is a workaround to avoid a race condition occurring in tinymce 8 where licenseKeyManager is still validating the license key
                 // after global tinymce is removed in a clean up. Specifically, it happens when unloading/loading different versions of TinyMCE
                 if (editor.licenseKeyManager) {
-                  editor.licenseKeyManager.validate({}).then(() => {
+                  editor.licenseKeyManager.validate({}).then(waitForLicenseKeyManagerScripts).then(() => {
                     resolve({
                       ref: ref as React.RefObject<Editor>,
                       editor,
