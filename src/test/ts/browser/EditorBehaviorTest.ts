@@ -205,6 +205,58 @@ describe('EditorBehaviourTest', () => {
         );
         Assertions.assertEq('onEditorChange should fire once for the real user edit', 1, callCount);
       });
+
+      it('TINYINT-3466: onEditorChange should not fire for TinyMCE\'s init-time markup normalization on mount (inline)', async () => {
+        let callCount = 0;
+        // bare text gets wrapped in a <p> by TinyMCE's own normalization at init, with no user edit
+        using ctx = await render({
+          inline: true,
+          initialValue: 'Hello world',
+          onEditorChange: () => {
+            callCount++;
+          }
+        });
+
+        await Waiter.pWait(100); // let any init-time async handling settle
+        Assertions.assertEq('onEditorChange should not fire from init-time normalization', 0, callCount);
+
+        TinySelections.setCursor(ctx.editor, [ 0, 0 ], 0);
+        ctx.editor.insertContent('X');
+        await Waiter.pTryUntilPredicate('Editor content reflects the edit', () =>
+          ctx.editor.getContent().indexOf('X') > -1
+        );
+        Assertions.assertEq('onEditorChange should fire once for the real user edit', 1, callCount);
+      });
+
+      it('TINYINT-3466: onEditorChange should not fire when initialValue is set asynchronously (inline)', async () => {
+        let callCount = 0;
+        using ctx = await render({
+          inline: true,
+          onEditorChange: () => {
+            callCount++;
+          }
+        });
+        await Waiter.pWait(100);
+        callCount = 0; // ignore whatever happened on the initial empty mount
+
+        // bare text gets wrapped in a <p> by TinyMCE's own normalization, with no user edit
+        await ctx.reRender({
+          inline: true,
+          onEditorChange: () => {
+            callCount++;
+          },
+          initialValue: 'Hello world'
+        });
+        await Waiter.pWait(100);
+        Assertions.assertEq('onEditorChange should not fire from async initialValue normalization', 0, callCount);
+
+        TinySelections.setCursor(ctx.editor, [ 0, 0 ], 0);
+        ctx.editor.insertContent('X');
+        await Waiter.pTryUntilPredicate('Editor content reflects the edit', () =>
+          ctx.editor.getContent().indexOf('X') > -1
+        );
+        Assertions.assertEq('onEditorChange should fire once for the real user edit', 1, callCount);
+      });
     })
   );
 });
