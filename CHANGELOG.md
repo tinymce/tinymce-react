@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Added `@types/react` as an optional peer dependency so the published typings resolve under strict package managers such as pnpm with `enableGlobalVirtualStore`. #TINYINT-3464
+### Fixed
+
+- `onEditorChange` was fired at the initialization of `value`/`initialValue`, including when set asynchronously, before any user edit. #TINYINT-3466
 
 ## 6.3.1 - 2026-10-12
 
