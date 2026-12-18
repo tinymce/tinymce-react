@@ -8,7 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+### Improved
+- `onEditorChange` no longer fires at TinyMCE's initialization of `value`/`initialValue`, including when set asynchronously, before any user edit. #TINYINT-3466
 - Added `@types/react` as an optional peer dependency so the published typings resolve under strict package managers such as pnpm with `enableGlobalVirtualStore`. #TINYINT-3464
+### Fixed
 
 ## 6.3.1 - 2026-10-12
 

@@ -192,37 +192,52 @@ export class Editor extends React.Component<IAllProps> {
         this.currentContent = this.currentContent ?? this.editor.getContent();
         if (typeof this.props.initialValue === 'string' && this.props.initialValue !== prevProps.initialValue) {
           // same as resetContent in TinyMCE 5
-          this.editor.setContent(this.props.initialValue);
+          // no_events avoids reporting TinyMCE's own normalization of this content as a user edit
+          this.editor.setContent(this.props.initialValue, { no_events: true });
           this.editor.undoManager.clear();
           this.editor.undoManager.add();
           this.editor.setDirty(false);
+          // rebase on the actual (normalized) content, not the raw prop, so the next
+          // genuine edit is compared against what TinyMCE really holds
+          this.currentContent = this.editor.getContent();
         } else if (typeof this.props.value === 'string' && this.props.value !== this.currentContent) {
-          const localEditor = this.editor;
-          localEditor.undoManager.transact(() => {
-            // inline editors grab focus when restoring selection
-            // so we don't try to keep their selection unless they are currently focused
-            let cursor: Bookmark | undefined;
-            if (!this.inline || localEditor.hasFocus()) {
-              try {
-                // getBookmark throws exceptions when the editor has not been focused
-                // possibly only in inline mode but I'm not taking chances
-                cursor = localEditor.selection.getBookmark(3);
-              } catch (_e) { /* ignore */ }
-            }
-            const valueCursor = this.valueCursor;
-            localEditor.setContent(this.props.value as string);
-            if (!this.inline || localEditor.hasFocus()) {
-              for (const bookmark of [ cursor, valueCursor ]) {
-                if (bookmark) {
-                  try {
-                    localEditor.selection.moveToBookmark(bookmark);
-                    this.valueCursor = bookmark;
-                    break;
-                  } catch (_e) { /* ignore */ }
+          if (typeof prevProps.value !== 'string') {
+            // value is becoming controlled for the first time (e.g. it was loaded asynchronously),
+            // so there is no prior content/cursor to preserve - treat it like an initialValue reset
+            // so TinyMCE's own normalization of this content isn't reported as a user edit
+            this.editor.setContent(this.props.value, { no_events: true });
+            this.editor.undoManager.clear();
+            this.editor.undoManager.add();
+            this.editor.setDirty(false);
+            this.currentContent = this.editor.getContent();
+          } else {
+            const localEditor = this.editor;
+            localEditor.undoManager.transact(() => {
+              // inline editors grab focus when restoring selection
+              // so we don't try to keep their selection unless they are currently focused
+              let cursor: Bookmark | undefined;
+              if (!this.inline || localEditor.hasFocus()) {
+                try {
+                  // getBookmark throws exceptions when the editor has not been focused
+                  // possibly only in inline mode but I'm not taking chances
+                  cursor = localEditor.selection.getBookmark(3);
+                } catch (_e) { /* ignore */ }
+              }
+              const valueCursor = this.valueCursor;
+              localEditor.setContent(this.props.value as string);
+              if (!this.inline || localEditor.hasFocus()) {
+                for (const bookmark of [ cursor, valueCursor ]) {
+                  if (bookmark) {
+                    try {
+                      localEditor.selection.moveToBookmark(bookmark);
+                      this.valueCursor = bookmark;
+                      break;
+                    } catch (_e) { /* ignore */ }
+                  }
                 }
               }
-            }
-          });
+            });
+          }
         }
 
         if (this.props.readonly !== prevProps.readonly) {
@@ -500,12 +515,15 @@ export class Editor extends React.Component<IAllProps> {
         const initialValue = this.getInitialValue();
         this.currentContent = this.currentContent ?? editor.getContent();
         if (this.currentContent !== initialValue) {
-          this.currentContent = initialValue;
           // same as resetContent in TinyMCE 5
-          editor.setContent(initialValue);
+          // no_events avoids reporting TinyMCE's own normalization of this content as a user edit
+          editor.setContent(initialValue, { no_events: true });
           editor.undoManager.clear();
           editor.undoManager.add();
           editor.setDirty(false);
+          // rebase on the actual (normalized) content, not the raw prop, so the next
+          // genuine edit is compared against what TinyMCE really holds
+          this.currentContent = editor.getContent();
         }
 
         // ensure existing init_instance_callback is called
