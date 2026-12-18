@@ -92,6 +92,6 @@
     "typescript": "~5.8.2",
     "vite": "^7.1.5"
   },
-  "version": "6.3.2-rc",
+  "version": "6.4.0-rc",
   "name": "@tinymce/tinymce-react"
 }
